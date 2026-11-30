@@ -181,6 +181,7 @@ const OBHIST_PER = 50;           // 거래 행 기준
 let _obHistPage = 1;
 let _obHistSig = '';             // 필터·묶음 기준 지문 — 바뀌면 1쪽으로 되돌린다(호출부 12곳을 안 고치려고 여기서 본다)
 let _matrixBatchRegistry = {};
+let _invMxTblCount = 0;   // v847: 이번 렌더의 매트릭스 표 번호 — 열(사이즈) 머리 클릭이 그 표 안에서만 동작하게(실사는 품목×등급 표가 여러 개)
 let invSizeConfig = {};
 let inventoryRecords = [];
 let _invFilter   = { product: '', farm: '' };
@@ -11643,7 +11644,7 @@ function renderInventoryStatus() {
   }
 
   // 품목별로 분리 → 매트릭스 렌더
-  _matrixBatchRegistry = {};
+  _matrixBatchRegistry = {}; _invMxTblCount = 0;
   const byProduct = {};
   recs.forEach(r => {
     if (!byProduct[r.product]) byProduct[r.product] = [];
@@ -11699,6 +11700,7 @@ function _clearAllInvSzSel() { Object.keys(_invSzSel).forEach(k => delete _invSz
 function _renderInvMatrix(product, recs, auditMode, gradeOverride) {   // v846: gradeOverride = 이 표의 등급(실사 품목×등급 표)
   const audit    = !!auditMode;
   const _mxGrade = gradeOverride || _invGrade;
+  const _tbl = _invMxTblCount++;   // v847: 이 표 번호 — 배치 등록부(info.tbl)와 열 머리 클릭에 같이 싣는다
   const ptype    = PRODUCT_TYPE_MAP[product] || '만감류';
   // 품목 규칙 범위 열 + 데이터 실존 사이즈 합집합(규칙 밖 데이터 누락 방지). 감귤류 불변.
   const dataSzs  = [...new Set(recs.map(r => r.size_code).filter(Boolean))];
@@ -11787,7 +11789,7 @@ function _renderInvMatrix(product, recs, auditMode, gradeOverride) {   // v846: 
   displaySizes.forEach(sz => {
     const gi = szGI[sz];
     // 실사 모드면 사이즈(열) 헤더 클릭 = 그 사이즈 모든 배치 확인/해제
-    const _colClk = audit ? (_invOutboundSub ? ` onclick="outboundInvCol('${esc(sz)}')" title="클릭: 이 사이즈 전량 출고"` : ` onclick="toggleInvAuditCol('${esc(sz)}')" title="클릭: 이 사이즈 전체 확인/해제"`) : '';
+    const _colClk = audit ? (_invOutboundSub ? ` onclick="outboundInvCol('${esc(sz)}',${_tbl})" title="클릭: 이 표의 이 사이즈 전량 출고"` : ` onclick="toggleInvAuditCol('${esc(sz)}',${_tbl})" title="클릭: 이 표의 이 사이즈 전체 확인/해제"`) : '';   // v847: 표 번호 — 다른 품목·등급 표의 같은 사이즈는 안 건드림
     h += `<div style="${H}background:${GC[gi].c};color:#374151;font-weight:600;font-size:11px;padding:5px 2px${audit ? ';cursor:pointer' : ''}"${_colClk}>${esc(sz)}${fruitNoBadge(sz)}</div>`;
   });
   h += `<div style="${HD}border-right:1px solid #2D4E7A;position:sticky;right:${totRight}px;z-index:4"></div>`;
@@ -11812,7 +11814,7 @@ function _renderInvMatrix(product, recs, auditMode, gradeOverride) {   // v846: 
         .map(r => r.id);
     });
     const regId = Object.keys(_matrixBatchRegistry).length;
-    _matrixBatchRegistry[regId] = { farm: batch.farm, groupId: batch.groupId, product, batchTotal, sortingDate: batch.sortingDate, inboundDate: batch.inboundDate, sizes: { ...batch.sizes }, recIds, grade: gradeOverride || null };
+    _matrixBatchRegistry[regId] = { farm: batch.farm, groupId: batch.groupId, product, batchTotal, sortingDate: batch.sortingDate, inboundDate: batch.inboundDate, sizes: { ...batch.sizes }, recIds, grade: gradeOverride || null, tbl: _tbl };
     // 농가(행) 헤더 — 실사 모드면 클릭으로 이 배치 전체 확인/해제(regId를 위에서 먼저 계산)
     const _rowClk   = audit ? (_invOutboundSub ? ` onclick="outboundInvRow(${regId})"` : ` onclick="toggleInvAuditRow(${regId})"`) : '';
     const _rowTitle = audit ? `${esc(batch.farm)} · 클릭: 이 배치 ${_invOutboundSub ? '전량 출고' : '전체 확인/해제'}` : esc(batch.farm);
@@ -19732,9 +19734,9 @@ function outboundInvRow(regId) {
   if (!cells.length) return alert('출고 가능한 재고가 없습니다.');
   _openInvBulkOutbound(`📤 전량출고 — ${info.farm || ''} ${info.product}`, `배치 ${cells.length}개 사이즈`, cells, 'size');
 }
-function outboundInvCol(sz) {
+function outboundInvCol(sz, tbl) {   // v847: tbl = 표 번호 — 그 표(품목·등급)의 그 사이즈만
   if (sessionStorage.getItem('citrus_role') !== 'admin') return alert('관리자만 가능합니다.');
-  const cells = _collectInvCells(Object.values(_matrixBatchRegistry).map(info => ({ info, sz })));
+  const cells = _collectInvCells(Object.values(_matrixBatchRegistry).filter(info => tbl == null || info.tbl === tbl).map(info => ({ info, sz })));
   if (!cells.length) return alert('출고 가능한 재고가 없습니다.');
   _openInvBulkOutbound(`📤 전량출고 — 사이즈 ${sz}`, `${cells.length}개 배치`, cells, 'farm');
 }
@@ -19866,11 +19868,13 @@ async function toggleInvAuditRow(regId) {
   const ids = Object.values(info.recIds).flat();
   await _applyInvAuditToggle(ids.map(id => inventoryRecords.find(r => String(r.id) === String(id))));
 }
-// 열(사이즈) 일괄 — 모든 배치의 그 사이즈 셀 확인/해제
-async function toggleInvAuditCol(sz) {
+// 열(사이즈) 일괄 — 그 표(tbl) 배치들의 그 사이즈 셀 확인/해제.
+// ★v847: 실사가 품목×등급 표를 여러 개 펼친 뒤(v846) 표 구분 없이 돌아 '감귤 왕2'를 누르면 모든 감귤 표의 왕2가 같이 눌리던 것 수정.
+async function toggleInvAuditCol(sz, tbl) {
   if (sessionStorage.getItem('citrus_role') !== 'admin') return;
   const ids = [];
   Object.values(_matrixBatchRegistry).forEach(info => {
+    if (tbl != null && info && info.tbl !== tbl) return;
     if (info && info.recIds && info.recIds[sz]) ids.push(...info.recIds[sz]);
   });
   await _applyInvAuditToggle(ids.map(id => inventoryRecords.find(r => String(r.id) === String(id))));
