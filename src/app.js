@@ -16965,9 +16965,17 @@ function renderInvSummary() {
     const sub = _ipCit.slice().sort((a, b) => _ipTot(b[1]) - _ipTot(a[1]));
     _ipRows.push({ name: '감귤', v: g, sub, ord: -1 });
   }
-  _ipItems.filter(([p]) => PRODUCT_TYPE_MAP[p] !== '감귤류').forEach(([p, v]) => _ipRows.push({ name: p, v, sub: null, ord: _ipOrd(p) }));
+  // v848: 만감은 묶음 이름(_mgBase)으로 — '노지 황금향'은 황금향 줄 안의 내역으로(감귤처럼). 묶음에 품목이 하나뿐이고 이름이 같으면 그냥 한 줄.
+  const _mgGroups = {};
+  _ipItems.filter(([p]) => PRODUCT_TYPE_MAP[p] !== '감귤류').forEach(([p, v]) => { (_mgGroups[_mgBase(p)] = _mgGroups[_mgBase(p)] || []).push([p, v]); });
+  Object.entries(_mgGroups).forEach(([base, list]) => {
+    if (list.length === 1 && list[0][0] === base) { _ipRows.push({ name: base, v: list[0][1], sub: null, ord: _ipOrd(base) }); return; }
+    const g = { uns: 0, srt: 0, pachi: 0, hi: 0, no: 0 };
+    list.forEach(([, v]) => { g.uns += v.uns; g.srt += v.srt; g.pachi += v.pachi; g.hi += v.hi; g.no += v.no; });
+    _ipRows.push({ name: base, v: g, sub: list.slice().sort((a, b) => _ipOrd(a[0]) - _ipOrd(b[0]) || _ipTot(b[1]) - _ipTot(a[1])), ord: _ipOrd(base), grp: true });
+  });
   _ipRows.sort((a, b) => a.ord - b.ord || a.name.localeCompare(b.name, 'ko'));
-  const _ipTile = (lbl, n, tab, name, gk) => `<div onclick="openSumItem('${String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}','${tab}')" title="${esc(name)} ${lbl}만 보기" style="cursor:pointer;border-radius:8px;padding:8px clamp(6px,1.6vw,10px);background:#F3F4F6;min-width:0"
+  const _ipTile = (lbl, n, tab, name, gk, grp) => `<div onclick="openSumItem('${String(name).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}','${tab}'${grp ? ',true' : ''})" title="${esc(name)} ${lbl}만 보기" style="cursor:pointer;border-radius:8px;padding:8px clamp(6px,1.6vw,10px);background:#F3F4F6;min-width:0"
       onmouseover="this.style.background='#E5E7EB'" onmouseout="this.style.background='#F3F4F6'">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:4px"><span style="font-size:11.5px;color:#6B7280;min-width:0">${lbl}</span><span aria-hidden="true" style="font-size:17px;line-height:1;color:#6B7280">›</span></div>
       <div class="ip-val" style="font-size:clamp(14px,3.6vw,19px);font-weight:600;line-height:1.3;text-align:right;color:${n > 0.05 ? '#111827' : '#C4C4C0'}">${n > 0.05 ? `<span style="white-space:nowrap">${fmtCT(n)}</span> <span style="font-size:12px;font-weight:400;color:#6B7280;white-space:nowrap">CT</span>` : '—'}</div>
@@ -16991,15 +16999,15 @@ function renderInvSummary() {
     <div style="padding:12px 16px">
       ${_ipRows.length ? _ipRows.map(r => `
         <div class="ip-row" style="display:grid;grid-template-columns:minmax(56px,clamp(70px,21vw,130px)) repeat(3,minmax(0,1fr));gap:clamp(4px,1.2vw,8px);align-items:stretch;max-width:680px;margin-bottom:${r.sub ? '6px' : '12px'}">
-          <div class="ip-name" ${r.sub ? `onclick="toggleSumItemSub()" title="품목 내역 ${_sumItemSubOpen ? '접기' : '펼치기'}"` : ''} style="display:flex;flex-direction:column;justify-content:center;min-width:0${r.sub ? ';cursor:pointer' : ''}">
+          <div class="ip-name" ${r.sub ? `onclick="toggleSumItemSub('${esc(r.name).replace(/'/g, '&#39;')}')" title="품목 내역 ${_ipSubOpen(r.name) ? '접기' : '펼치기'}"` : ''} style="display:flex;flex-direction:column;justify-content:center;min-width:0${r.sub ? ';cursor:pointer' : ''}">
             <span style="font-size:15px;font-weight:600;color:#111827">${esc(r.name)}</span>
             <span style="font-size:12px;color:#6B7280">합계 ${fmtCT(_ipTot(r.v))} CT</span>
-            ${r.sub ? `<button type="button" style="align-self:flex-start;margin-top:4px;background:none;border:none;padding:0;font-size:12px;color:#1565C0;cursor:pointer;font-family:inherit;font-weight:500">${_sumItemSubOpen ? '▾ 접기' : `▸ 품목 ${r.sub.length}개 펼치기`}</button>` : ''}
+            ${r.sub ? `<button type="button" style="align-self:flex-start;margin-top:4px;background:none;border:none;padding:0;font-size:12px;color:#1565C0;cursor:pointer;font-family:inherit;font-weight:500">${_ipSubOpen(r.name) ? '▾ 접기' : `▸ 품목 ${r.sub.length}개 펼치기`}</button>` : ''}
           </div>
           ${/* v820: 칸 이름 — '상품'이 헷갈린다고 해서 원물 · 선과된 원물 · 파치로(대표님 요청) */ ''}
-          ${_ipTile('미선과 원물', r.v.uns, 'uns', r.name)}${_ipTile('선과된 원물', r.v.srt, 'srt', r.name, r.v)}${_ipTile('파치', r.v.pachi, 'pachi', r.name)}
+          ${_ipTile('미선과 원물', r.v.uns, 'uns', r.name, null, r.grp)}${_ipTile('선과된 원물', r.v.srt, 'srt', r.name, r.v, r.grp)}${_ipTile('파치', r.v.pachi, 'pachi', r.name, null, r.grp)}
         </div>
-        ${r.sub && _sumItemSubOpen ? `<div style="margin:0 0 14px">${r.sub.map(([p, v]) => `
+        ${r.sub && _ipSubOpen(r.name) ? `<div style="margin:0 0 14px">${r.sub.map(([p, v]) => `
           <div class="ip-sub" style="display:grid;grid-template-columns:minmax(56px,clamp(70px,21vw,130px)) repeat(3,minmax(0,1fr));gap:clamp(4px,1.2vw,8px);max-width:680px;font-size:12.5px;color:#4B5563;padding:2px 0;align-items:baseline">
             <span style="padding-left:10px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p)}</span>
             ${[v.uns, v.srt, v.pachi].map(n => `<span style="padding:0 clamp(6px,1.6vw,10px);white-space:nowrap;text-align:right;${n > 0.05 ? '' : 'color:#C4C4C0'}">${n > 0.05 ? `${fmtCT(n)} <span style="font-size:11px;color:#9CA3AF">CT</span>` : '—'}</span>`).join('')}
@@ -17027,8 +17035,10 @@ function renderInvSummary() {
 // ③ 파치 · 주스/청의 '주스/청 전체 목록' 펼침 — 메모리에만(새로고침하면 접힘). 다시 그려도 상태 유지.
 let _sumJuiceListOpen = false;
 // v818: 품목별 재고 — 감귤 품목 내역 펼침(기본 접힘). 다시 그려도 상태 유지.
-let _sumItemSubOpen = false;
-function toggleSumItemSub() { _sumItemSubOpen = !_sumItemSubOpen; renderInvSummary(); }
+let _sumItemSubOpen = false;              // 인쇄 때 전부 펼침(v844) — true면 모든 묶음 줄 펼침
+const _sumItemSubSet = new Set();          // v848: 펼친 묶음 줄 이름(감귤·황금향 …) — 줄마다 따로
+function _ipSubOpen(name) { return _sumItemSubOpen || _sumItemSubSet.has(name); }
+function toggleSumItemSub(name) { const k = name || '감귤'; if (_sumItemSubSet.has(k)) _sumItemSubSet.delete(k); else _sumItemSubSet.add(k); renderInvSummary(); }
 // v844: PDF 출력(window.print) 때는 종이에서 누를 수 없으니 감귤 품목 내역·입출고를 펼쳐서 찍고, 끝나면 원래대로.
 (() => {
   let _saved = null;
@@ -17047,7 +17057,19 @@ function toggleSumItemSub() { _sumItemSubOpen = !_sumItemSubOpen; renderInvSumma
 })();
 // v824: 품목 거르기 공용 판정 — f가 '감귤류'면 감귤류 품목 전부, 아니면 그 품목 하나. 빈 값 = 전부.
 //   쓰는 곳: 미선과 목록(ibFilterProduct) · 선과품 재고(_invFilter.product) · 파치(_pachiProdFilter) · 오늘 선과.
-function _prodMatch(f, p) { return !f || p === f || (f === '감귤류' && PRODUCT_TYPE_MAP[p] === '감귤류'); }
+function _prodMatch(f, p) {
+  if (!f || p === f) return true;
+  if (f === '감귤류') return PRODUCT_TYPE_MAP[p] === '감귤류';
+  // v848: 만감 묶음 — '황금향류' = 황금향·노지 황금향처럼 뒷말이 같은 만감 품목 전부(_mgBase). 품목별 재고에서 묶음 줄로 들어갈 때만 쓴다.
+  if (f.endsWith('류')) return PRODUCT_TYPE_MAP[p] !== '감귤류' && _mgBase(p) === f.slice(0, -1);
+  return false;
+}
+// v848: 만감 품목의 묶음 이름 — '노지 황금향' → '황금향'(띄어쓴 마지막 말). 감귤류·한 단어 품목은 그대로.
+function _mgBase(p) {
+  if (!p || PRODUCT_TYPE_MAP[p] === '감귤류') return p;
+  const w = String(p).trim().split(/\s+/);
+  return w.length > 1 ? w[w.length - 1] : p;
+}
 // ── v838: 품목별 화면(범위) — 기획안 3·7번(2026-11-26 대표님) ──────────────────────
 // 품목별 재고 칸(감귤·만감 품목 × 미선과 원물·선과된 원물·파치)으로 들어가면 그 화면 전체가 '그 품목만'이다.
 //   ★필터가 아니라 화면의 범위 — ✕·전체 보기·데이터 새로 받기로 풀리지 않는다. 나가는 길은 위 경로 줄(‹ 뒤로 · 원물 재고 › 감귤)뿐.
@@ -17079,8 +17101,8 @@ function exitInvScope() {
   window.scrollTo(0, 0);
 }
 // 품목별 재고 칸 → 범위를 정하고 그 탭으로(그 안의 품목 거르기는 비운다 = 범위 안 전체)
-function openSumItem(name, tab) {
-  _invScope = { name, f: name === '감귤' ? '감귤류' : name, tab };
+function openSumItem(name, tab, grp) {   // v848: grp = 만감 묶음 줄(황금향 = 황금향·노지 황금향) → 범위 f '황금향류'
+  _invScope = { name, f: name === '감귤' ? '감귤류' : (grp ? name + '류' : name), tab };
   ibFilterProduct = ''; _invFilter.product = ''; _pachiProdFilter = '';
   const s1 = document.getElementById('ib-filter-product'); if (s1) s1.value = '';
   const s2 = document.getElementById('inv-filter-product'); if (s2) s2.value = '';
@@ -18585,7 +18607,7 @@ function _refreshIbProductOptions() {
   if (!el) return;
   const cur = el.value;
   const prods = [...new Set(inboundRecords.filter(r => !r.is_void && r.product && _scopeOk(r.product)).map(r => r.product))].sort();
-  el.innerHTML = `<option value="">${_invScope ? `${esc(_invScope.f)} 전체` : '품목 전체'}</option>` + prods.map(p => `<option value="${esc(p)}"${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('');
+  el.innerHTML = `<option value="">${_invScope ? `${esc(_invScope.name === '감귤' ? '감귤류' : _invScope.name)} 전체` : '품목 전체'}</option>` + prods.map(p => `<option value="${esc(p)}"${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('');
 }
 
 function _renderIbFilterChips() {
@@ -26193,7 +26215,7 @@ function renderPachiSection() {
           ${_pachiProdFilter || (_invScope && !_pachiAuditMode) ? (() => { const bp = Object.entries(_pachiStock.byProduct).filter(([p]) => _prodMatch(_pachiProdFilter, p) && _scopeOk(p));
               const n = prodOrder.reduce((t, p) => t + prodGroups[p].length, 0), ct = bp.reduce((t, [, c]) => t + c, 0), kg = Math.round(bp.reduce((t, [p, c]) => t + c * kgPerCt(p), 0));
               if (_invScope && !_pachiProdFilter) return `<div style="font-size:12px;color:#888">총 ${n}건 · ${fmtN(ct)} CT · ${fmtN(kg)} kg</div>`;   // v838: 품목별 화면 — 범위 합계만(✕ 전체 없음)
-              return `<span style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1565C0;font-size:12.5px;font-weight:500">${esc(_pachiProdFilter)}만 · ${n}건 · ${fmtN(ct)} CT · ${fmtN(kg)} kg<span onclick="setPachiProdFilter('')" title="${_invScope ? esc(_invScope.f) + ' 전체' : '전체 보기'}" style="cursor:pointer;color:#6B7280;font-weight:400">✕ ${_invScope ? esc(_invScope.f) + ' 전체' : '전체'}</span></span>`; })()
+              return `<span style="display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:12px;background:#EFF6FF;border:1px solid #BFDBFE;color:#1565C0;font-size:12.5px;font-weight:500">${esc(_pachiProdFilter)}만 · ${n}건 · ${fmtN(ct)} CT · ${fmtN(kg)} kg<span onclick="setPachiProdFilter('')" title="${_invScope ? esc(_invScope.name) + ' 전체' : '전체 보기'}" style="cursor:pointer;color:#6B7280;font-weight:400">✕ ${_invScope ? esc(_invScope.name) + ' 전체' : '전체'}</span></span>`; })()
             : `<div style="font-size:12px;color:#888">총 ${allRows.length}건 · ${fmtN(totalCt)} CT · ${fmtN(totalKg)} kg</div>`}
           ${isAdm ? `<button onclick="togglePachiAuditMode()" style="padding:5px 12px;background:${_pachiAuditMode ? '#7C3AED' : '#fff'};color:${_pachiAuditMode ? '#fff' : '#374151'};border:1px solid ${_pachiAuditMode ? '#7C3AED' : '#D1D5DB'};border-radius:6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit">📋 파치 실사</button>` : ''}
         </div>
