@@ -8906,6 +8906,17 @@ function _parseCountNum(s) {
 
 function _getCatById(id) { return categories.find(c => c.id === id) || null; }
 function _getItemDef(productName) { return itemDefs.find(i => i.name === productName) || null; }
+// v849: 품목 사이즈 규칙(item_size_rules) — 그 품목에 규칙이 없으면 묶음 품목(_mgBase: '노지 황금향' → '황금향')의 규칙을 빌린다.
+//   노지 황금향처럼 새로 만든 재배 방식 품목이 5~27수 전체 폴백으로 나오던 것. 규칙을 따로 넣으면 그게 우선.
+function _sizeRulesOf(product) {
+  const item = _getItemDef(product);
+  const own = item ? itemSizeRules.filter(r => r.item_id === item.id) : [];
+  if (own.length) return own;
+  const base = typeof _mgBase === 'function' ? _mgBase(product) : product;
+  if (!base || base === product) return own;
+  const bItem = _getItemDef(base);
+  return bItem ? itemSizeRules.filter(r => r.item_id === bItem.id) : own;
+}
 function _getCatForProduct(productName) {
   const item = _getItemDef(productName);
   return item ? _getCatById(item.category_id) : null;
@@ -8927,7 +8938,7 @@ function getGroupForSorted(product, countNum) {
   } else {
     const n = _parseCountNum(countNum);
     if (n === null) return '기타';
-    const rules = itemSizeRules.filter(r => r.item_id === item.id);
+    const rules = _sizeRulesOf(product);   // v849: 규칙 없으면 묶음 품목(황금향) 규칙
     const matched = rules.find(r => n >= r.min_su && n <= r.max_su);
     return matched ? matched.group_name : '기타';
   }
@@ -18163,8 +18174,7 @@ function sizesForProduct(product, dataSizes, opts) {
     return (dataSizes || []).includes('000') ? SIZES_감귤류 : SIZES_감귤류.filter(sz => sz !== '000');
   }
   let base;
-  const item = _getItemDef(product);
-  const rules = item ? itemSizeRules.filter(r => r.item_id === item.id) : [];
+  const rules = _sizeRulesOf(product);   // v849: 규칙 없으면 묶음 품목(노지 황금향 → 황금향) 규칙
   if (!rules.length) base = SIZES_만감류;   // 규칙 없으면 5~27 전체 폴백
   else {
     const ruleMin = Math.min(...rules.map(r => Number(r.min_su)));
