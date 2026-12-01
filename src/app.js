@@ -27839,9 +27839,13 @@ async function openSortingRatioModal(farmName, product, highlightIbId = null) {
   const ibs = (inboundRecords || []).filter(r =>
     !r.is_void && r.farm_name === farmName && (!product || r.product === product)
   );
+  // v850: 최근 매지가 위로(입고일 내림차순, 같은 날이면 나중 등록 먼저). 누르고 들어온 매지(이 입고)는 맨 위에 고정.
+  //   전엔 오래된 순이라 최근 걸 보려면 끝까지 내려야 했다. 순서만 바뀜 — 체크·평균 계산은 같다.
+  const _hl = highlightIbId != null ? String(highlightIbId) : '';
   const ibsWithSrt = ibs
     .filter(ib => (sortingResults || []).some(sr => sr.inbound_record_id === ib.id))
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .sort((a, b) => (String(b.id) === _hl) - (String(a.id) === _hl)
+      || (b.date || '').localeCompare(a.date || '') || String(b.created_at || '').localeCompare(String(a.created_at || '')));
 
   if (!ibsWithSrt.length) {
     await showConfirmEdit('선과 이력 없음',
