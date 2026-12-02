@@ -1234,14 +1234,14 @@ function renderSC() {
   if (!_invLoadOk && _invLoadPending && _invLoadP && !_scFillWait) { _scFillWait = true; _invLoadP.then(() => { _scFillWait = false; if (document.getElementById('stock-cards')) renderSC(); }, () => { _scFillWait = false; }); }
   const FL = _ctFilledByType();
   const r1 = v => Math.round(v).toLocaleString();
+  // v855: 잔여 숫자 바로 아래에 빈 콘 / 원물 든 것(잔여를 쪼갠 수). 원물 내역(미선과·선과품·파치)은 마우스 올리면(title).
   const fillHtml = t => {
     if (!FL) return '';
     const f = FL[t], st = getSt(t), filled = f ? f.tot : 0, free = st.remain - filled;
     const parts = f ? [['미선과', f.uns], ['선과품', f.srt], ['파치', f.pachi]].filter(([, v]) => Math.round(v) > 0).map(([l, v]) => `${l} ${r1(v)}`).join(' · ') : '';
-    return `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12px;margin:-2px 0 8px">
-      <span style="background:#F0FDF4;color:#166534;border-radius:10px;padding:2px 9px">빈 콘 <b style="font-weight:500">${free < 0 ? '확인 필요' : r1(free)}</b></span>
-      ${Math.round(filled) > 0 ? `<span style="background:#FFFBEB;color:#92400E;border-radius:10px;padding:2px 9px" title="공장 안 콘테이너 중 원물·선과품·파치가 담긴 것">원물 든 것 <b style="font-weight:500">${r1(filled)}</b></span>` : ''}</div>
-      ${parts ? `<div style="font-size:11px;color:#9CA3AF;margin:-4px 0 8px">${parts}</div>` : ''}`;
+    return `<div style="font-size:11px;line-height:1.5;margin-top:2px;white-space:nowrap">
+      <div style="color:#166534">빈 콘 <b style="font-weight:500">${free < 0 ? '확인 필요' : r1(free)}</b></div>
+      ${Math.round(filled) > 0 ? `<div style="color:#92400E;cursor:help" title="원물이 담긴 콘테이너 — ${esc(parts)}">원물 든 것 <b style="font-weight:500">${r1(filled)}</b></div>` : ''}</div>`;
   };
   const unk = FL && FL['?'] ? FL['?'].tot : 0;
   el.innerHTML = OT.map(t => {
@@ -1257,14 +1257,13 @@ function renderSC() {
     return `<div class="stock-card ${cc[t] || ''}">
       <div style="font-size:20px;margin-bottom:4px">${_ctIcon(t)}</div>
       <div style="font-size:12px;color:#888;margin-bottom:6px;font-weight:500">${t}</div>
-      <div class="stock-nums">
-        <div class="stock-num-box"><div class="stock-num">${st.init.toLocaleString()}</div><div class="stock-sub">초기재고</div></div>
+      <div class="stock-nums" style="align-items:flex-start">
+        <div class="stock-num-box"><div class="stock-sub">초기재고</div><div class="stock-num">${st.init.toLocaleString()}</div></div>
         <div class="stock-divider"></div>
-        <div class="stock-num-box"><div class="stock-num out"${over ? ' style="color:#1565C0"' : ''}>${outTxt}</div><div class="stock-sub">${over ? '회수 초과' : '배출'}</div></div>
+        <div class="stock-num-box"><div class="stock-sub">${over ? '회수 초과' : '배출'}</div><div class="stock-num out"${over ? ' style="color:#1565C0"' : ''}>${outTxt}</div></div>
         <div class="stock-divider"></div>
-        <div class="stock-num-box"><div class="stock-num remain ${rc}">${st.remain.toLocaleString()}</div><div class="stock-sub">잔여</div></div>
+        <div class="stock-num-box"><div class="stock-sub">잔여</div><div class="stock-num remain ${rc}">${st.remain.toLocaleString()}</div>${fillHtml(t)}</div>
       </div>
-      ${fillHtml(t)}
       ${over ? `<div style="font-size:11px;color:#1565C0;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;margin:-4px 0 10px;line-height:1.45">회수가 배출보다 <strong>${(-st.out).toLocaleString()}개</strong> 많습니다.<br>기록에 없던 콘테이너가 돌아왔다면 초기재고를 올려 주세요.</div>` : ''}
     </div>`;
   }).join('') + (Math.round(unk) > 0 ? `<div style="grid-column:1/-1;font-size:11px;color:#6B7280;text-align:center">+ 종류 모름 원물 ${r1(unk)}CT — 원물수거 기록이 없는 입고(농가 직접 반입 등). 우리 콘테이너면 빈 콘이 그만큼 더 적습니다.</div>` : '');
