@@ -1239,7 +1239,7 @@ function renderSC() {
     const f = FL[t], st = getSt(t), filled = f ? f.tot : 0, free = st.remain - filled;
     const parts = f ? [['미선과', f.uns], ['선과품', f.srt], ['파치', f.pachi]].filter(([, v]) => Math.round(v) > 0).map(([l, v]) => `${l} ${r1(v)}`).join(' · ') : '';
     return `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12px;margin:-2px 0 8px">
-      <span style="background:#F0FDF4;color:#166534;border-radius:10px;padding:2px 9px">돌릴 수 있음 <b style="font-weight:500">${free < 0 ? '확인 필요' : r1(free)}</b></span>
+      <span style="background:#F0FDF4;color:#166534;border-radius:10px;padding:2px 9px">빈 콘 <b style="font-weight:500">${free < 0 ? '확인 필요' : r1(free)}</b></span>
       ${Math.round(filled) > 0 ? `<span style="background:#FFFBEB;color:#92400E;border-radius:10px;padding:2px 9px" title="공장 안 콘테이너 중 원물·선과품·파치가 담긴 것">원물 든 것 <b style="font-weight:500">${r1(filled)}</b></span>` : ''}</div>
       ${parts ? `<div style="font-size:11px;color:#9CA3AF;margin:-4px 0 8px">${parts}</div>` : ''}`;
   };
@@ -1267,7 +1267,7 @@ function renderSC() {
       ${fillHtml(t)}
       ${over ? `<div style="font-size:11px;color:#1565C0;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;margin:-4px 0 10px;line-height:1.45">회수가 배출보다 <strong>${(-st.out).toLocaleString()}개</strong> 많습니다.<br>기록에 없던 콘테이너가 돌아왔다면 초기재고를 올려 주세요.</div>` : ''}
     </div>`;
-  }).join('') + (Math.round(unk) > 0 ? `<div style="grid-column:1/-1;font-size:11px;color:#6B7280;text-align:center">+ 종류 모름 원물 ${r1(unk)}CT — 원물수거 기록이 없는 입고(농가 직접 반입 등). 우리 콘테이너면 그만큼 돌릴 수 있는 수가 더 적습니다.</div>` : '');
+  }).join('') + (Math.round(unk) > 0 ? `<div style="grid-column:1/-1;font-size:11px;color:#6B7280;text-align:center">+ 종류 모름 원물 ${r1(unk)}CT — 원물수거 기록이 없는 입고(농가 직접 반입 등). 우리 콘테이너면 빈 콘이 그만큼 더 적습니다.</div>` : '');
 }
 
 // 콘테이너 초기재고 저장 — 입력칸은 [설정 > 콘테이너 종류]에 있다(현황판은 표시 전용).
