@@ -1210,9 +1210,9 @@ function _ctFilledByType() {
     const ps = ibPicks[String(r.id)] || [];
     if (!ps.length) { add('?', k, rem); return; }
     let left = rem;
-    ps.forEach(p => { if (left <= 0) return; const q = Math.min(left, Number(p.qty) || 0); left -= q; const t = ctNorm(p.ctype); if (OT.includes(t)) add(t, k, q); });
+    ps.forEach(p => { if (left <= 0) return; const q = Math.min(left, Number(p.qty) || 0); left -= q; const t = ctNorm(p.ctype); if (OT.includes(t) && ctHoldsFruit(t)) add(t, k, q); });
     // pick 수량보다 남은 CT가 많으면(기록 차이) 남는 몫은 첫 pick 종류로 — 우리 종류가 아니면 넣지 않는다
-    if (left > 0) { const t = ctNorm(ps[0].ctype); if (OT.includes(t)) add(t, k, left); }
+    if (left > 0) { const t = ctNorm(ps[0].ctype); if (OT.includes(t) && ctHoldsFruit(t)) add(t, k, left); }
   };
   _ibUnsortedRows().forEach(x => fromIb(x.rec, x.remain, 'uns'));
   const pst = _pachiStockByProduct();
@@ -1236,7 +1236,7 @@ function renderSC() {
   const r1 = v => Math.round(v).toLocaleString();
   // v855: 잔여 숫자 바로 아래에 빈 콘 / 원물 든 것(잔여를 쪼갠 수). 원물 내역(미선과·선과품·파치)은 마우스 올리면(title).
   const fillHtml = t => {
-    if (!FL) return '';
+    if (!FL || !ctHoldsFruit(t)) return '';   // 천바구니·파렛트·리어카 등(holds_fruit=false)은 원물을 담는 콘테이너가 아니라 표시 안 함
     const f = FL[t], st = getSt(t), filled = f ? f.tot : 0, free = st.remain - filled;
     const parts = f ? [['미선과', f.uns], ['선과품', f.srt], ['파치', f.pachi]].filter(([, v]) => Math.round(v) > 0).map(([l, v]) => `${l} ${r1(v)}`).join(' · ') : '';
     return `<div style="font-size:11px;line-height:1.5;margin-top:2px;white-space:nowrap">
