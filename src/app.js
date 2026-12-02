@@ -1192,11 +1192,58 @@ function getSt(t) {
   return { init, out, disp, back, remain: init - out };   // remain = init − 순배출(음수면 초기재고보다 커진다 = 기록에 없던 것이 들어옴)
 }
 
+// ── v853: 공장 잔여 중 '원물이 든 콘테이너'(돌릴 수 없는 것) — ★표시 전용, getSt·잔여 계산은 안 건드린다 ──
+//   ① 미선과 원물·입고 파치(아직 재고 행이 안 생긴 것): 입고의 남은 CT를 그 입고에 연결된 원물수거 pick(inbound_id)의 콘테이너 종류로 나눈다.
+//      남은 CT = _ibUnsortedRows(미선과 목록과 같은 잔여) / _pachiStockByProduct().inboundRows(파치 탭과 같은 잔여).
+//      pick이 없거나 우리 종류(OT)가 아닌 pick뿐이면 → 우리 종류면 그 종류, 남의 용기(농협 등)면 넣지 않음, pick 없음은 '종류 모름'.
+//   ② 선과품 재고(선과·수동·보정 — 품목별 재고 '선과된 원물'과 같은 행) + 파치 재고 행 → 전부 시트리앙(Jimmy 확인 2026-12-02).
+//      ★선과품 입고(inbound_sorted, 농협 등에서 선과된 채 들어온 것)는 그 곳 용기라 빼고, 남의 용기 '원물있음'에서 잡는 몫으로 둔다.
+//   재고 전역(inboundRecords·inventoryRecords)이 아직 안 왔으면 null — 카드는 예전 그대로.
+const _FILL_SORTED_CT = '시트리앙';
+let _scFillWait = false;   // 재고 도착 뒤 다시 그리기를 한 번만 걸어 둔다
+function _ctFilledByType() {
+  if (!_invLoadOk) return null;
+  const by = {}, add = (t, k, q) => { if (!(q > 0)) return; const o = by[t] || (by[t] = { uns: 0, srt: 0, pachi: 0 }); o[k] += q; };
+  const ibPicks = {};
+  picks.forEach(p => { if (p.type === '원물수거' && p.inbound_id != null) (ibPicks[String(p.inbound_id)] || (ibPicks[String(p.inbound_id)] = [])).push(p); });
+  const fromIb = (r, rem, k) => {
+    const ps = ibPicks[String(r.id)] || [];
+    if (!ps.length) { add('?', k, rem); return; }
+    let left = rem;
+    ps.forEach(p => { if (left <= 0) return; const q = Math.min(left, Number(p.qty) || 0); left -= q; const t = ctNorm(p.ctype); if (OT.includes(t)) add(t, k, q); });
+    // pick 수량보다 남은 CT가 많으면(기록 차이) 남는 몫은 첫 pick 종류로 — 우리 종류가 아니면 넣지 않는다
+    if (left > 0) { const t = ctNorm(ps[0].ctype); if (OT.includes(t)) add(t, k, left); }
+  };
+  _ibUnsortedRows().forEach(x => fromIb(x.rec, x.remain, 'uns'));
+  const pst = _pachiStockByProduct();
+  pst.inboundRows.forEach(x => fromIb(x.rec, x.remain, 'pachi'));
+  const ibPachi = pst.inboundRows.reduce((a, x) => a + x.remain, 0);
+  add(_FILL_SORTED_CT, 'pachi', Object.values(pst.byProduct).reduce((a, v) => a + v, 0) - ibPachi);
+  const srt = inventoryRecords.filter(r => !r.is_void && r.size_code && ['sorting', 'manual', 'adjustment'].includes(r.source_type)).reduce((a, r) => a + (Number(r.quantity) || 0), 0)
+    + invSorted.reduce((a, r) => a + (Number(r.quantity) || 0), 0);
+  add(_FILL_SORTED_CT, 'srt', srt);
+  Object.values(by).forEach(o => { o.tot = o.uns + o.srt + o.pachi; });
+  return by;
+}
 function renderSC() {
   const el = document.getElementById('stock-cards');
   // 배경색 클래스는 그대로 유지(색으로 구분하던 습관 보존). 아이콘은 _CT_ICON 단일 소스.
   // ★맵에 없는 새 종류는 빈 문자열 — 'stock-card undefined'가 되지 않게. 위쪽 테두리 색만 없고 카드는 정상.
   const cc = { 황제: 'yellow', 시트리앙: 'green', 헌콘테이너: 'old' };
+  // v853: 원물 든 것 — 재고가 오는 중이면 끝난 뒤 다시 그린다(현황판 첫 화면이 재고보다 먼저 뜬다)
+  if (!_invLoadOk && _invLoadPending && _invLoadP && !_scFillWait) { _scFillWait = true; _invLoadP.then(() => { _scFillWait = false; if (document.getElementById('stock-cards')) renderSC(); }, () => { _scFillWait = false; }); }
+  const FL = _ctFilledByType();
+  const r1 = v => Math.round(v).toLocaleString();
+  const fillHtml = t => {
+    if (!FL) return '';
+    const f = FL[t], st = getSt(t), filled = f ? f.tot : 0, free = st.remain - filled;
+    const parts = f ? [['미선과', f.uns], ['선과품', f.srt], ['파치', f.pachi]].filter(([, v]) => Math.round(v) > 0).map(([l, v]) => `${l} ${r1(v)}`).join(' · ') : '';
+    return `<div style="display:flex;justify-content:center;gap:6px;flex-wrap:wrap;font-size:12px;margin:-2px 0 8px">
+      <span style="background:#F0FDF4;color:#166534;border-radius:10px;padding:2px 9px">돌릴 수 있음 <b style="font-weight:500">${free < 0 ? '확인 필요' : r1(free)}</b></span>
+      ${Math.round(filled) > 0 ? `<span style="background:#FFFBEB;color:#92400E;border-radius:10px;padding:2px 9px" title="공장 안 콘테이너 중 원물·선과품·파치가 담긴 것">원물 든 것 <b style="font-weight:500">${r1(filled)}</b></span>` : ''}</div>
+      ${parts ? `<div style="font-size:11px;color:#9CA3AF;margin:-4px 0 8px">${parts}</div>` : ''}`;
+  };
+  const unk = FL && FL['?'] ? FL['?'].tot : 0;
   el.innerHTML = OT.map(t => {
     const st = getSt(t);
     // ★순배출이 음수 = 회수가 배출보다 많다. 기록에 없던 콘테이너가 돌아온 경우일 수 있어 오류로 단정하지 않는다(getSt 주석 참고).
@@ -1217,9 +1264,10 @@ function renderSC() {
         <div class="stock-divider"></div>
         <div class="stock-num-box"><div class="stock-num remain ${rc}">${st.remain.toLocaleString()}</div><div class="stock-sub">잔여</div></div>
       </div>
+      ${fillHtml(t)}
       ${over ? `<div style="font-size:11px;color:#1565C0;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:6px;padding:4px 8px;margin:-4px 0 10px;line-height:1.45">회수가 배출보다 <strong>${(-st.out).toLocaleString()}개</strong> 많습니다.<br>기록에 없던 콘테이너가 돌아왔다면 초기재고를 올려 주세요.</div>` : ''}
     </div>`;
-  }).join('');
+  }).join('') + (Math.round(unk) > 0 ? `<div style="grid-column:1/-1;font-size:11px;color:#6B7280;text-align:center">+ 종류 모름 원물 ${r1(unk)}CT — 원물수거 기록이 없는 입고(농가 직접 반입 등). 우리 콘테이너면 그만큼 돌릴 수 있는 수가 더 적습니다.</div>` : '');
 }
 
 // 콘테이너 초기재고 저장 — 입력칸은 [설정 > 콘테이너 종류]에 있다(현황판은 표시 전용).
