@@ -21252,7 +21252,7 @@ function _renderScDayBlock() {
   const leftHtml = left.length ? `
     <div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;padding:7px 10px;border-top:1px solid #E5E7EB;font-size:12px;color:#6B7280">
       <span style="font-weight:600;color:#374151;white-space:nowrap">남은 계획</span>
-      <span>${left.map(r => `<b style="color:#1565C0;font-weight:600">${_scPlanNo(r)}</b> ${esc(r.farm_name || '-')} ${r.product ? productChip(r.product) : ''} ${fmtN(r.quantity - (pm[r.id] || 0))}CT`).join(' · ')}</span>
+      <span>${left.map((r, i) => `<b style="color:#1565C0;font-weight:600">${i + 1}</b> ${esc(r.farm_name || '-')} ${r.product ? productChip(r.product) : ''} ${fmtN(r.quantity - (pm[r.id] || 0))}CT`).join(' · ')}</span>
     </div>` : '';
 
   // ── 공유 텍스트 — ★표를 만든 rows·left를 그대로 쓴다(같은 계산을 두 번 하지 않는다).
@@ -21267,8 +21267,8 @@ function _renderScDayBlock() {
       return [`${i + 1}.`, hhmm(g.t), g.farm, g.product, `${fmtN(g.qty)}CT`].filter(Boolean).join(' ')
         + (tag.length ? ` (${tag.join(' · ')})` : '');
     }),
-    ...(left.length ? ['', '남은 계획: ' + left.map(r =>
-      [_scPlanNo(r), r.farm_name || '-', r.product || '', `${fmtN(r.quantity - (pm[r.id] || 0))}CT`].filter(Boolean).join(' ')
+    ...(left.length ? ['', '남은 계획: ' + left.map((r, i) =>
+      [i + 1, r.farm_name || '-', r.product || '', `${fmtN(r.quantity - (pm[r.id] || 0))}CT`].filter(Boolean).join(' ')
     ).join(' · ')] : [])
   ].join('\n');
 
@@ -21409,17 +21409,28 @@ function _scPlanNo(r, dateStr = td()) {
   const n = Number(r.srt_plan_no);
   return Number.isFinite(n) && n > 0 ? n : null;
 }
+// ★v851(공장장 2026-12-02): 화면 번호는 '남은 계획 안의 순위'로 당겨 보인다 — 1·2·3·4에서 1을 해제하거나 1이 선과로 끝나면
+//   2·3·4가 1·2·3이 된다. DB의 srt_plan_no(지정한 순서)는 그대로 두고 정렬·'순서 지남' 판정에만 쓴다(v7xx의 '다시 매기지 않음'은
+//   저장 쪽 원칙으로 유지 — 다른 기기와 번호가 엇갈리지 않게). 끝난 입고의 '오늘 선과' 표 순서 칸은 지정 당시 번호 그대로.
+function _scPlanRankMap(pm) {
+  pm = pm || _ibProcessedMap();
+  const m = new Map();
+  (inboundRecords || []).filter(r => _scPlanNo(r) && _isUnsortedTarget(r) && (r.quantity - (pm[r.id] || 0)) > 0)
+    .sort((a, b) => _scPlanNo(a) - _scPlanNo(b) || String(a.created_at || '').localeCompare(String(b.created_at || '')))
+    .forEach((r, i) => m.set(String(r.id), i + 1));
+  return m;
+}
 // 오늘 번호가 붙은 입고 전체의 현황(필터와 무관). pm = _ibProcessedMap().
 //   done = 잔여 0(선과 끝남), left = 아직 선과 대기 목록에 있는 것. 둘 다 아닌 것('선과 안 함'으로 돌린 것 등)은 세지 않는다.
 //   doneMax = 끝난 번호 중 가장 큰 값 — 이보다 작은 번호가 아직 남아 있으면 순서를 지나친 것.
 function _scPlanStat(pm) {
-  const s = { done: 0, left: 0, skipped: 0, doneMax: 0, leftNos: [] };
+  const s = { done: 0, left: 0, skipped: 0, doneMax: 0, leftNos: [], leftByProd: {} };   // v851 leftByProd: 남은 계획 품목별 잔여 CT
   (inboundRecords || []).forEach(r => {
     const no = _scPlanNo(r);
     if (!no) return;
     const rem = r.quantity - (pm[r.id] || 0);
     if (rem <= 0) { s.done++; if (no > s.doneMax) s.doneMax = no; }
-    else if (_isUnsortedTarget(r)) { s.left++; s.leftNos.push(no); }
+    else if (_isUnsortedTarget(r)) { s.left++; s.leftNos.push(no); const k = r.product || '미지정'; s.leftByProd[k] = (s.leftByProd[k] || 0) + rem; }
   });
   s.skipped = s.leftNos.filter(n => n < s.doneMax).length;
   return s;
@@ -21458,6 +21469,7 @@ function _scPlanRenderBar(wrap, st, isAdm) {
   bar.innerHTML = `
     <span style="font-size:13px;font-weight:700;color:#1565C0">📌 오늘 계획 ${total}건</span>
     <span style="font-size:12px;color:#374151">완료 ${st.done} · 남음 ${st.left}</span>
+    ${Object.keys(st.leftByProd || {}).length ? `<span style="display:inline-flex;flex-wrap:wrap;gap:4px 8px;align-items:center;font-size:12px;color:#374151" title="남은 계획의 품목별 잔여 CT">${Object.entries(st.leftByProd).sort((a, b) => _prodRank(a[0]) - _prodRank(b[0]) || b[1] - a[1]).map(([p, ct]) => `<span style="white-space:nowrap">${productChip(p)} <b style="font-weight:600">${fmtN(Math.round(ct * 10) / 10)}</b> CT</span>`).join('')}</span>` : ''}
     ${st.skipped ? `<span style="font-size:12px;font-weight:700;color:#C2410C">⚠ 순서 지남 ${st.skipped}건</span>` : ''}
     ${isAdm ? `<button type="button" onclick="clearScPlanAll()" style="margin-left:auto;font-size:12px;padding:4px 10px;border-radius:6px;border:1px solid #D1D5DB;background:#fff;color:#374151;cursor:pointer;font-family:inherit;white-space:nowrap">순서 전체 해제</button>` : ''}`;
 }
@@ -22156,6 +22168,7 @@ function _renderScTable() {
   //   나머지 행만 아래 품목 묶음으로 간다 — 묶음 로직 자체는 무변, 머리 index만 순서 행 수만큼 밀린다.
   //   같은 번호가 둘이면(두 기기에서 동시에 누름) 안정 정렬이라 5번 정렬 순서를 따른다.
   const _scPlanSt = _scPlanStat(pm);
+  const _scPlanRanks = _scPlanRankMap(pm);   // v851
   const _scPlanRows = rows.filter(r => _scPlanNo(r)).sort((a, b) => _scPlanNo(a) - _scPlanNo(b));
   if (_scPlanRows.length) rows = rows.filter(r => !_scPlanNo(r));
   const _scPlanOff = _scPlanRows.length;
@@ -22257,6 +22270,7 @@ function _renderScTable() {
               // 오늘 작업 순서 — 자기보다 큰 번호가 이미 끝났는데 남아 있으면 '순서 지남'(행 전체 주황, 다른 색보다 우선)
               const planNo = _scPlanNo(r);
               const planSkipped = !!planNo && planNo < _scPlanSt.doneMax;
+              const planRank = planNo ? (_scPlanRanks.get(String(r.id)) || planNo) : null;   // v851: 화면 번호 = 남은 계획 안 순위
               const rowBg = planSkipped ? '#FFEDD5' : (isPri ? '#FFFDE7' : (u.level === 2 ? '#FFFBEB' : (isDoing ? '#FFFBF5' : '#fff')));
               const qiHtml = qualityInline(r);
               const catBadge = (() => {
@@ -22286,7 +22300,7 @@ function _renderScTable() {
                   ? `<div style="font-size:11px;font-weight:400;color:#9CA3AF;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="예상 없음 — 이 입고·3일 안 같은 농가 선과 이력과 육안 분포가 없습니다">예상 없음</div>`
                   : _fcBarHtml(fc);
               return (_scGrpHead[i] || '') + `<tr style="background:${rowBg}${_stkBgVar('background:' + rowBg)}border-bottom:1px solid #F3F4F6">
-                <td style="padding:2px 0;text-align:center">${_scPlanCell(r, planNo, planSkipped, _scAdm)}</td>
+                <td style="padding:2px 0;text-align:center">${_scPlanCell(r, planRank, planSkipped, _scAdm)}</td>
                 <td style="padding:6px 4px;color:#6B7280;font-size:12px">${r.date}</td>
                 <td style="padding:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(r.farm_name)}${r.field ? ` · ${esc(r.field)}` : ''}">
                   ${isPri ? '⭐ ' : ''}${esc(r.farm_name)}${doingBadge}${(sortingResults||[]).some(sr=>{const ib=(inboundRecords||[]).find(x=>x.id===sr.inbound_record_id);return ib&&ib.farm_name===r.farm_name&&ib.product===r.product;})?` <span class="ib-ratio-chip" onclick="event.stopPropagation();openSortingRatioModal('${esc(r.farm_name).replace(/'/g,"&#39;")}','${esc(r.product||'').replace(/'/g,"&#39;")}','${r.id}')">비율 ▸</span>`:''}${r.field ? `<div style="font-size:11px;font-weight:400;color:#6B7280;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(r.field)}">🌱 ${esc(r.field)}</div>` : ''}${fcLine}
@@ -22306,7 +22320,7 @@ function _renderScTable() {
                     ✂️ 입력
                   </button>` : '<span style="color:#D1D5DB;font-size:11px">-</span>'}
                 </td>
-              </tr>`;
+              </tr>${planNo && r.note ? `<tr style="background:${rowBg}"><td></td><td colspan="10" style="padding:0 6px 6px;font-size:12px;color:#4B5563;white-space:normal;line-height:1.45"><span style="color:#9CA3AF">📝</span> ${esc(r.note)}</td></tr>` : ''}`;   // v851: 순서 붙은 입고는 검수 메모를 바로 아래 줄로
             }).join('')}
       </tbody>
     </table>`;
