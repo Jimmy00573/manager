@@ -4496,6 +4496,9 @@ function _recoveryWaitList() {
 }
 // 현황판 맨 위 카드(#d-recov). 두 목록이 다 비면 숨김. 🧺 회수 = 농가표와 같은 openQuickRecovery(QR_ROLES),
 //   ＋ 수확 일정 = 캘린더 등록 폼(_hvGoHarvestAdd, HV_ROLES). 색: 회수 대기 3일+ 주황·7일+ 빨강, 일정 없음 14일+ 빨강.
+// 접힘 상태(v852) — 기본 둘 다 접힘. 이 기기에만 기억.
+function _recovOpenGet() { try { const o = JSON.parse(localStorage.getItem('recov_open') || '{}'); return { done: !!o.done, np: !!o.np }; } catch (e) { return { done: false, np: false }; } }
+function toggleRecovOpen(key) { const o = _recovOpenGet(); o[key] = !o[key]; try { localStorage.setItem('recov_open', JSON.stringify(o)); } catch (e) {} _renderRecoveryWait(); }
 function _renderRecoveryWait() {
   const el = document.getElementById('d-recov'); if (!el) return;
   const { done, noPlan } = _recoveryWaitList();
@@ -4522,11 +4525,19 @@ function _renderRecoveryWait() {
   const ago = (ds, d) => ds ? `${esc(calFmtShort(ds))} · ${d}일` : '-';
   // 콘테이너 종류 칩(getFCtypes) — 회수 대기·일정 없음 두 목록이 같이 쓴다. 먼 밭 가지 행은 그 밭 기준.
   const types = x => { const c = x.field ? getFCtypes(x.farm, '농가', x.field) : getFCtypes(x.farm); return c ? `<span style="display:inline-flex;flex-wrap:wrap;gap:3px">${c}</span>` : ''; };
-  const doneHtml = done.length ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;background:#FFF7ED;border-left:3px solid #C05800;padding:6px 10px"><span style="font-size:14px;font-weight:500;color:#C05800">♻️ 회수 대기</span><span style="font-size:13px;color:#C05800">${done.length}곳 · ${fmtN(sum(done))}개</span>${_xdFilterTag()}</div>` +
-    done.map(x => row(x, `수확 끝 ${ago(x.endDate, x.days)}`, x.days >= 7 ? '#DC2626' : x.days >= 3 ? '#C05800' : '#6B7280',
-      types(x))).join('') : '';
-  const npHtml = noPlan.length ? `<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;background:#FEF2F2;border-left:3px solid #DC2626;padding:6px 10px;${done.length ? 'margin-top:10px' : ''}"><span style="font-size:14px;font-weight:500;color:#DC2626">📅 일정 없음</span><span style="font-size:13px;color:#DC2626">${noPlan.length}곳 · ${fmtN(sum(noPlan))}개</span>${done.length ? '' : _xdFilterTag()}</div>` +
-    noPlan.map(x => row({ ...x, plan: true }, `배출 ${ago(x.lastOut, x.days)}`, x.days >= 14 ? '#DC2626' : '#6B7280', types(x))).join('') : '';
+  // ★v852: 두 목록은 기본 접힘 — 머리 줄만(곳·개수 · 늦은 곳 수 · 가장 오래된 농가). 누르면 펼침, 펼침 상태는 이 기기에 기억(localStorage recov_open).
+  const op = _recovOpenGet();
+  const head = (key, bg, bd, col, ttl, xs, lateN, lateLbl, oldTxt, mt, tag) => `<div onclick="toggleRecovOpen('${key}')" style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;background:${bg};border-left:3px solid ${bd};padding:6px 10px;cursor:pointer;user-select:none;${mt ? 'margin-top:10px' : ''}">
+      <span style="font-size:12px;color:${col};width:12px">${op[key] ? '▾' : '▸'}</span><span style="font-size:14px;font-weight:500;color:${col}">${ttl}</span><span style="font-size:13px;color:${col}">${xs.length}곳 · ${fmtN(sum(xs))}개</span>${tag}
+      ${lateN ? `<span style="font-size:11px;font-weight:500;color:#fff;background:#DC2626;border-radius:10px;padding:1px 8px">${lateLbl} ${lateN}곳</span>` : ''}
+      ${!op[key] && oldTxt ? `<span style="font-size:11px;color:#6B7280">가장 오래 ${oldTxt}</span>` : ''}
+      <span style="margin-left:auto;font-size:11px;color:#9CA3AF">${op[key] ? '접기' : '펼치기'}</span></div>`;
+  const oldOf = (x, d) => x ? `${esc(x.farm)}${x.field ? ` › ${esc(x.field)}` : ''} ${d}일` : '';
+  const doneHtml = done.length ? head('done', '#FFF7ED', '#C05800', '#C05800', '♻️ 회수 대기', done, done.filter(x => x.days >= 7).length, '7일+', oldOf(done[0], done[0].days), false, _xdFilterTag()) +
+    (op.done ? done.map(x => row(x, `수확 끝 ${ago(x.endDate, x.days)}`, x.days >= 7 ? '#DC2626' : x.days >= 3 ? '#C05800' : '#6B7280',
+      types(x))).join('') : '') : '';
+  const npHtml = noPlan.length ? head('np', '#FEF2F2', '#DC2626', '#DC2626', '📅 일정 없음', noPlan, noPlan.filter(x => x.days >= 14).length, '14일+', oldOf(noPlan[0], noPlan[0].days), !!done.length, done.length ? '' : _xdFilterTag()) +
+    (op.np ? noPlan.map(x => row({ ...x, plan: true }, `배출 ${ago(x.lastOut, x.days)}`, x.days >= 14 ? '#DC2626' : '#6B7280', types(x))).join('') : '') : '';
   el.style.display = '';
   el.innerHTML = `<div style="background:#fff;border:1px solid #E5E7EB;border-radius:8px;padding:10px 12px">${doneHtml}${npHtml}</div>`;
 }
