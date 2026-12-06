@@ -18941,7 +18941,7 @@ function renderIbFarmView() {
 
   const isAdm = sessionStorage.getItem('citrus_role') === 'admin';
   const pm = _ibProcessedMap();
-  const active = inboundRecords.filter(_isUnsortedTarget);
+  const active = inboundRecords.filter(r => _isUnsortedTarget(r) && _scopeOk(r.product));   // v858: 품목 화면(감귤·황금향 등) 안에선 그 품목 농가만
   const emptyGrades = () => ({ 상: 0, 중: 0, 하: 0, total: 0 });
 
   // farm → { remaining, cats{}, rows[], hasPriority, brixG{}, acidG{}, appearG{}, latestDate }
@@ -19157,7 +19157,7 @@ function renderIbCatView() {
   if (!el) return;
 
   const pm = _ibProcessedMap();
-  const active = inboundRecords.filter(r => !r.is_void);
+  const active = inboundRecords.filter(r => !r.is_void && _scopeOk(r.product));   // v858: 품목 화면 범위
 
   const catMap = {};
   IB_CATS.forEach(c => { catMap[c.key] = { total: 0, farms: {} }; });
@@ -19253,7 +19253,7 @@ function renderIbDoneView() {
 
   const pm = _ibProcessedMap();
   const done = inboundRecords.filter(r => {
-    if (r.is_void) return false;
+    if (r.is_void || !_scopeOk(r.product)) return false;   // v858: 품목 화면 범위
     const processed = pm[r.id] || 0;
     return processed > 0 && r.quantity - processed <= 0;
   });
