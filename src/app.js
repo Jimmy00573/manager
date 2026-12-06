@@ -18950,7 +18950,7 @@ function renderIbFarmView() {
     const rem = r.quantity - (pm[r.id] || 0);
     if (!farmMap[r.farm_name]) farmMap[r.farm_name] = {
       remaining: 0, cats: {}, rows: [], hasPriority: false, latestDate: '',
-      appearG: emptyGrades(), fields: {}
+      appearG: emptyGrades(), fields: {}, prods: {}
     };
     const f = farmMap[r.farm_name];
     const cat = r.inbound_category || '상품';
@@ -18958,6 +18958,7 @@ function renderIbFarmView() {
     f.remaining += rem;
     // 밭별 잔량(잔량 있는 행만, 빈 밭 = '' = 밭 미지정) — 2종 이상일 때만 카드에 줄이 생긴다(v769)
     if (rem > 0) { const fk = String(r.field || '').trim(); f.fields[fk] = (f.fields[fk] || 0) + rem; }
+    if (rem > 0) f.prods[r.product] = (f.prods[r.product] || 0) + rem;   // v857: 품목별 잔량(카드 머리 아랫줄)
     if (r.is_priority) f.hasPriority = true;
     if (r.date > f.latestDate) f.latestDate = r.date;
     // ★당도·산도 등급은 집계하지 않음(입력·표시 제거됨). 외관만.
@@ -19035,7 +19036,11 @@ function renderIbFarmView() {
 
   let cardsHtml = '';
   farms.forEach((farm, idx) => {
-    const { remaining, cats, rows, hasPriority, appearG, fields } = farmMap[farm];
+    const { remaining, cats, rows, hasPriority, appearG, fields, prods } = farmMap[farm];
+    // v857: 펼치지 않아도 품목별 남은 CT — 기존 productChip(품목 색) + 수량, 많은 순, 0은 뺌
+    const prodKeys = Object.keys(prods).filter(k => prods[k] > 0).sort((a, b) => prods[b] - prods[a]);
+    const prodRow = prodKeys.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;flex-basis:100%;margin:2px 0 0 54px">${prodKeys.map(k =>
+      `<span style="display:inline-flex;align-items:center;gap:4px">${productChip(k)}<span style="font-size:12px;font-weight:500;color:#374151">${fmtN(prods[k])}</span></span>`).join('')}</div>` : '';
     const isExpanded = _farmExpanded.has(farm);
     const borderColor = remaining >= 200 ? '#2E7D32' : remaining >= 50 ? '#F57F17' : remaining > 0 ? '#C62828' : '#BDBDBD';
 
@@ -19115,6 +19120,7 @@ function renderIbFarmView() {
         <span style="font-size:11px;color:#aaa">${rows.length}건</span>
         ${statusChip(remaining)}
         ${hdrChips.length ? `<span style="margin-left:auto;display:flex;gap:5px">${hdrChips.join('')}</span>` : ''}
+        ${prodRow}
       </div>
       <div id="farm-body-${idx}" style="display:${isExpanded ? '' : 'none'}">
         ${isExpanded ? `<div style="display:flex;gap:0;border-bottom:1px solid #f0f0f0;background:#fafafa">
