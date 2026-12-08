@@ -18908,7 +18908,19 @@ function ibToggleFarm(name) {
   else _farmExpanded.add(name);
   renderIbFarmView();
 }
-function ibFarmSetSearch(val) { _farmViewSearch = val.trim(); renderIbFarmView(); }
+// v859: 검색칸이 목록과 같이 다시 그려져서 한 글자 치면 커서가 빠지고 한글 조합(ㅇ→오)이 끊기던 것 —
+//   조합 중엔 다시 그리지 않고(oncompositionend에서 한 번), 다시 그린 뒤 같은 칸에 커서를 돌려놓는다.
+// compositionend는 HTML 속성(oncompositionend)으로는 안 걸려서 그릴 때마다 붙인다
+function _ibFarmQBind() {
+  const q = document.getElementById('ib-farm-q');
+  if (q) q.addEventListener('compositionend', () => ibFarmSetSearch(q.value));
+}
+function ibFarmSetSearch(val) {
+  _farmViewSearch = String(val || '');
+  renderIbFarmView();
+  const el = document.getElementById('ib-farm-q');
+  if (el) { el.focus(); const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} }
+}
 function ibFarmSetSort(val)   { _farmViewSort = val; renderIbFarmView(); }
 function ibFarmToggleAllBtn(btn) {
   const allExpanded = btn.dataset.allExpanded === 'true';
@@ -18968,8 +18980,8 @@ function renderIbFarmView() {
 
   // 검색 필터
   let farms = Object.keys(farmMap);
-  if (_farmViewSearch) {
-    const q = _farmViewSearch.toLowerCase();
+  if (_farmViewSearch.trim()) {
+    const q = _farmViewSearch.trim().toLowerCase();
     farms = farms.filter(f => f.toLowerCase().includes(q));
   }
   // 잔여 0 농가 숨김(다 선과/출고된 농가 — 원물 재고 생기면 자동 복귀)
@@ -18989,8 +19001,8 @@ function renderIbFarmView() {
   _currentFarmList = farms;
   const allExpanded = farms.length > 0 && farms.every(f => _farmExpanded.has(f));
   const toolbar = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-    <input type="text" placeholder="🔍 농가명 검색..." value="${esc(_farmViewSearch)}"
-      oninput="ibFarmSetSearch(this.value)"
+    <input id="ib-farm-q" type="text" placeholder="🔍 농가명 검색..." value="${esc(_farmViewSearch)}"
+      oninput="if(!event.isComposing)ibFarmSetSearch(this.value)"
       style="font-size:12px;padding:5px 10px;border:1px solid var(--border);border-radius:8px;width:160px;font-family:inherit">
     <select onchange="ibFarmSetSort(this.value)"
       style="font-size:12px;padding:5px 8px;border:1px solid var(--border);border-radius:8px;font-family:inherit">
@@ -19006,11 +19018,11 @@ function renderIbFarmView() {
 
   if (!Object.keys(farmMap).length) {
     el.innerHTML = toolbar + '<div style="padding:30px;text-align:center;color:#bbb">입고 기록 없음</div>';
-    return;
+    _ibFarmQBind(); return;
   }
   if (!farms.length) {
     el.innerHTML = toolbar + '<div style="padding:24px;text-align:center;color:#bbb">검색 결과 없음</div>';
-    return;
+    _ibFarmQBind(); return;
   }
 
   const statusChip = rem => rem >= 200
@@ -19138,9 +19150,10 @@ function renderIbFarmView() {
 
   const grandTotal = farms.reduce((s, f) => s + farmMap[f].remaining, 0);
   const footer = `<div style="text-align:right;padding:10px 4px 4px;font-size:13px;color:#555;border-top:2px solid #ddd;margin-top:4px">
-    ${_farmViewSearch ? '검색된 농가 재고 합계' : '전체 남은 재고'}: <strong style="color:#1565C0;font-size:15px">${grandTotal.toLocaleString()} CT</strong>
+    ${_farmViewSearch.trim() ? '검색된 농가 재고 합계' : '전체 남은 재고'}: <strong style="color:#1565C0;font-size:15px">${grandTotal.toLocaleString()} CT</strong>
   </div>`;
   el.innerHTML = toolbar + cardsHtml + footer;
+  _ibFarmQBind();
 
   // 선과 결과 탭이 활성화된 농가 → 비동기로 데이터 로딩
   farms.forEach((farm, idx) => {
