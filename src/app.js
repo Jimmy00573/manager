@@ -22397,7 +22397,7 @@ function _renderScTable() {
                     ✂️ 입력
                   </button>` : '<span style="color:#D1D5DB;font-size:11px">-</span>'}
                 </td>
-              </tr>${planNo && r.note ? `<tr style="background:${rowBg}"><td></td><td colspan="10" style="padding:0 6px 6px;font-size:12px;color:#4B5563;white-space:normal;line-height:1.45"><span style="color:#9CA3AF">📝</span> ${esc(r.note)}</td></tr>` : ''}`;   // v851: 순서 붙은 입고는 검수 메모를 바로 아래 줄로
+              </tr>${r.note ? `<tr style="background:${rowBg}"><td></td><td colspan="10" style="padding:0 6px 6px;font-size:12px;color:#4B5563;white-space:normal;line-height:1.45"><span style="color:#9CA3AF">📝</span> ${esc(r.note)}</td></tr>` : ''}`;   // v851: 검수 메모를 바로 아래 줄로 · v860: 순서 없는 입고도 항상(공장장 12/10)
             }).join('')}
       </tbody>
     </table>`;
