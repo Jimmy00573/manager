@@ -29,6 +29,8 @@
       #inv-sum-div .sum-noprint { display: none !important; }
       #inv-sum-div button { display: none !important; }
     }
+    /* v861: 폰에서 맨 위에서 손가락을 더 내리면 페이지가 새로고침돼 입력 중인 입고 등록 내용이 날아가던 것 — 당겨서 새로고침만 막는다(스크롤은 그대로) */
+    html, body { overscroll-behavior-y: contain; }
   </style>
 </head>
 <body>
@@ -2139,6 +2141,6 @@
 <script src="src/supabase-client.js?v=34"></script>
 <script src="src/db.js?v=32"></script>
 <script src="src/sms.js?v=10"></script>
-<script src="src/app.js?v=860"></script>
+<script src="src/app.js?v=861"></script>
 </body>
 </html>
