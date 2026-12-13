@@ -30,7 +30,9 @@
       #inv-sum-div button { display: none !important; }
     }
     /* v861: 폰에서 맨 위에서 손가락을 더 내리면 페이지가 새로고침돼 입력 중인 입고 등록 내용이 날아가던 것 — 당겨서 새로고침만 막는다(스크롤은 그대로) */
-    html, body { overscroll-behavior-y: contain; }
+    /* v862: body에도 걸면 안 된다 — style.css의 overflow-x:hidden 때문에 body가 '스크롤 상자'로 잡혀서, 손가락이 body에서 시작하면
+       body는 안 움직이고 contain이 화면(html) 스크롤로 넘기는 걸 막아 페이지가 안 내려갔다(일부 폰). 화면 스크롤 주인인 html에만. */
+    html { overscroll-behavior-y: contain; }
   </style>
 </head>
 <body>
@@ -2141,6 +2143,6 @@
 <script src="src/supabase-client.js?v=34"></script>
 <script src="src/db.js?v=32"></script>
 <script src="src/sms.js?v=10"></script>
-<script src="src/app.js?v=861"></script>
+<script src="src/app.js?v=862"></script>
 </body>
 </html>
