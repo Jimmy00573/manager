@@ -21654,7 +21654,7 @@ async function clearScPlanAll() {
 //   근거 1) 이 입고 자체의 선과 결과 → '(이 입고 N차)'
 //   근거 2) 같은 농가·품목, 입고일 차이 ≤ 3일인 다른 입고들의 선과 결과 합산 → '(M/D 입고)' / '(M/D 외 N건)'
 //      (SQL 확인: 3일 이내면 소과 비율 차이 평균 7%p·로얄 5%p, 넘으면 16%p·12%p)
-//   둘 다 없으면 육안 분포(size_distribution)가 있으면 null(줄 없음 — 품질 칸에 이미 보임), 없으면 { none: true }.
+//   둘 다 없으면 육안 분포(size_distribution)가 있으면 null(줄 없음 — v863부터 행 아래 당도·크기 줄에 보임), 없으면 { none: true }.
 //   비율 계산은 _srRatios(비율 모달과 같은 식), 축약은 _sizeDistInline. detailsBySr = { sr.id: [details] }.
 //   ★날짜 차이는 로컬 자정끼리(_ibDaysSince와 같은 방식, toISOString 안 씀).
 function _scForecast(rec, detailsBySr) {
@@ -22350,6 +22350,11 @@ function _renderScTable() {
               const planRank = planNo ? (_scPlanRanks.get(String(r.id)) || planNo) : null;   // v851: 화면 번호 = 남은 계획 안 순위
               const rowBg = planSkipped ? '#FFEDD5' : (isPri ? '#FFFDE7' : (u.level === 2 ? '#FFFBEB' : (isDoing ? '#FFFBF5' : '#fff')));
               const qiHtml = qualityInline(r);
+              // v863(공장장 12/16): 선과 판단용 당도·크기 분포 — 품질 칸(85px)은 잘려서, 메모와 같은 행 아래 줄에 넓게. 값 없는 항목은 라벨도 안 나온다.
+              //   크기 축약은 입고 목록과 같은 _sizeDistInline. 값은 입고 등록·수정·목록 당도 입력에서 들어온 그대로(읽기만).
+              const _scLb = t => `<span style="color:#6B7280;font-weight:500">${t}</span> `;
+              const _scInfo = [r.brix_range && _scLb('당') + esc(r.brix_range), r.brix_avg && _scLb('평균') + esc(r.brix_avg),
+                r.acidity_range && _scLb('산') + esc(r.acidity_range), r.size_distribution && _scLb('크기') + esc(_sizeDistInline(r.size_distribution))].filter(Boolean).join(' · ');
               const catBadge = (() => {
                 const c = r.inbound_category || '상품';
                 const m = { '상품': ['#DCFCE7','#15803D'], '대과': ['#FEF3C7','#B45309'], '소과': ['#DBEAFE','#1D4ED8'] };
@@ -22397,7 +22402,7 @@ function _renderScTable() {
                     ✂️ 입력
                   </button>` : '<span style="color:#D1D5DB;font-size:11px">-</span>'}
                 </td>
-              </tr>${r.note ? `<tr style="background:${rowBg}"><td></td><td colspan="10" style="padding:0 6px 6px;font-size:12px;color:#4B5563;white-space:normal;line-height:1.45"><span style="color:#9CA3AF">📝</span> ${esc(r.note)}</td></tr>` : ''}`;   // v851: 검수 메모를 바로 아래 줄로 · v860: 순서 없는 입고도 항상(공장장 12/10)
+              </tr>${(_scInfo || r.note) ? `<tr style="background:${rowBg}"><td></td><td colspan="10" style="padding:0 6px 6px;font-size:12px;color:#4B5563;white-space:normal;line-height:1.45">${_scInfo ? `<div style="color:#374151">${_scInfo}</div>` : ''}${r.note ? `<div${_scInfo ? ' style="margin-top:2px"' : ''}><span style="color:#9CA3AF">📝</span> ${esc(r.note)}</div>` : ''}</td></tr>` : ''}`;   // v851: 검수 메모를 바로 아래 줄로 · v860: 순서 없는 입고도 항상(공장장 12/10) · v863: 당도·크기 분포 줄을 메모 위에
             }).join('')}
       </tbody>
     </table>`;
