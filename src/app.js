@@ -24481,7 +24481,7 @@ async function buildInboundShareText(inboundId) {
     add('특이사항', (base.note || '').trim());
     return L.join('\n');
   }
-  // 중량: 저장은 총 중량(weight_kg) 하나뿐 → 공유엔 CT당으로 환산해 적는다(사무실이 CT당으로 말한다).
+  // 중량: 저장은 총 중량(weight_kg) 하나뿐 → 공유엔 총 중량 + CT당 환산을 함께 적는다(v864, 아래 add('중량')).
   const wKg = Number(pick('weight_kg')) || 0;
   const kgPerCt = (wKg > 0 && total > 0) ? wKg / total : 0;
 
@@ -24497,7 +24497,9 @@ async function buildInboundShareText(inboundId) {
   } else {
     add('수량', grp.map(r => `${r.inbound_category || '상품'} ${fmtN(r.quantity)}ct`).join(', '));
   }
-  if (kgPerCt > 0) add('중량', `${_ibShareNum(kgPerCt)}kg`);
+  // v864(공장장 12/17): 계근값(총 중량)으로 받은 입고도 공유에서 계근값이 보이게 — 어느 칸으로 입력했는지는 저장 안 되므로
+  //   총 중량과 CT당을 한 줄에 같이 적는다(사무실은 CT당, 계근 확인은 총). 수량이 0이면 총 중량만.
+  if (wKg > 0) add('중량', kgPerCt > 0 ? `총 ${fmtN(Number(_ibShareNum(wKg)))}kg (CT당 ${_ibShareNum(kgPerCt)}kg)` : `총 ${fmtN(Number(_ibShareNum(wKg)))}kg`);
   add('크기', pick('size_distribution'));
   add('당도', pick('brix_range'));
   add('평균당도', pick('brix_avg'));   // 서술형 평균(예: 12중후반대13초) — 값 있을 때만
